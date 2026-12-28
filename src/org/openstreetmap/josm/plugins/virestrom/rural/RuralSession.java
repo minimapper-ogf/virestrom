@@ -22,7 +22,7 @@ public final class RuralSession {
         java.util.List<RuralPlan.Block> blocks=new java.util.ArrayList<>();
         for(RuralPlan.Block b:plan.blocks) {
             java.util.List<RuralPlan.Candidate> candidates=new java.util.ArrayList<>();for(RuralPlan.Candidate c:b.candidates) candidates.add(c.copy());
-            blocks.add(new RuralPlan.Block(b.id,b.boundary,candidates,b.warnings));
+            blocks.add(new RuralPlan.Block(b.id,b.boundary,candidates,b.warnings,b.lotOutlines));
         }
         return new RuralPlan(plan.input,plan.settings,blocks,plan.corridors,plan.protectedAreas);
     }

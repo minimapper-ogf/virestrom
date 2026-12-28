@@ -17,7 +17,9 @@ public final class RuralInputReader {
     private RuralInputReader() {}
     public static final class Snapshot {
         private final DataSet data;
+        private final Map<PrimitiveId,Role> guides=new LinkedHashMap<>();
         private final Mode mode;
+        private final Set<Map<String,String>> customCover;
         private final List<PrimitiveId> masks;
         private final Set<PrimitiveId> explicit, overrides;
         public Snapshot(DataSet source,Collection<? extends OsmPrimitive> masks) {
@@ -27,7 +29,16 @@ public final class RuralInputReader {
             this(source,masks,exclusions,Mode.ROADS);
         }
         public Snapshot(DataSet source,Collection<? extends OsmPrimitive> masks,Collection<? extends OsmPrimitive> exclusions,Mode mode) {
+            this(source,masks,exclusions,mode,Set.of());
+        }
+        public Snapshot(DataSet source,Collection<? extends OsmPrimitive> masks,Collection<? extends OsmPrimitive> exclusions,
+                        Mode mode,Set<Map<String,String>> customCover) {
+            this(source,masks,exclusions,mode,customCover,Map.of());
+        }
+        Snapshot(DataSet source,Collection<? extends OsmPrimitive> masks,Collection<? extends OsmPrimitive> exclusions,
+                 Mode mode,Set<Map<String,String>> customCover,Map<Way,Role> sketches) {
             this.mode=Objects.requireNonNull(mode);
+            this.customCover=Set.copyOf(customCover);
             this.masks=new ArrayList<>();explicit=new HashSet<>();overrides=new HashSet<>();data=new DataSet();
             for(OsmPrimitive p:exclusions)overrides.add(p.getPrimitiveId());
             source.getReadLock().lock();
@@ -43,14 +54,21 @@ public final class RuralInputReader {
                 Vec2 sw=new Vec2(env.getMinX()-180,env.getMinY()-180),ne=new Vec2(env.getMaxX()+180,env.getMaxY()+180);
                 BBox bounds=new BBox(frame.lon(sw),frame.lat(sw),frame.lon(ne),frame.lat(ne));
                 Set<OsmPrimitive> needed=new LinkedHashSet<>();
+                for(Way way:sketches.keySet()){
+                    if(way.getDataSet()!=source || way.isDeleted() || way.isIncomplete() || !way.isClosed()
+                            || way.hasKeys() || !way.getReferrers().isEmpty() || masks.contains(way))
+                        throw new IllegalArgumentException("Clear guides and select standalone, untagged closed ways inside the outline.");
+                    guides.put(way.getPrimitiveId(),sketches.get(way));
+                    collect(way,needed);
+                }
                 for(OsmPrimitive p:masks)collect(p,needed);
                 for(OsmPrimitive p:exclusions)collect(p,needed);
                 for(Way w:source.searchWays(bounds)){
-                    if(role(w)!=null)collect(w,needed);
-                    for(OsmPrimitive parent:w.getReferrers())if(parent instanceof Relation && ((Relation)parent).isMultipolygon() && role(parent)!=null)collect(parent,needed);
+                    if(role(w,customCover)!=null)collect(w,needed);
+                    for(OsmPrimitive parent:w.getReferrers())if(parent instanceof Relation && ((Relation)parent).isMultipolygon() && role(parent,customCover)!=null)collect(parent,needed);
                 }
-                for(Relation rel:source.searchRelations(bounds))if(rel.isMultipolygon() && role(rel)!=null)collect(rel,needed);
-                for(OsmPrimitive p:source.getSelected())if(role(p)!=null)collect(p,needed);
+                for(Relation rel:source.searchRelations(bounds))if(rel.isMultipolygon() && role(rel,customCover)!=null)collect(rel,needed);
+                for(OsmPrimitive p:source.getSelected())if(role(p,customCover)!=null)collect(p,needed);
                 List<Node> ns=new ArrayList<>();List<Way> ws=new ArrayList<>();List<Relation> rs=new ArrayList<>();
                 for(OsmPrimitive p:needed){if(p instanceof Node)ns.add((Node)p);else if(p instanceof Way)ws.add((Way)p);else if(p instanceof Relation)rs.add((Relation)p);}
                 data.clonePrimitives(ns,ws,rs);
@@ -61,7 +79,7 @@ public final class RuralInputReader {
             if(p instanceof Way)for(Node n:((Way)p).getNodes())collect(n,needed);
             if(p instanceof Relation)for(RelationMember m:((Relation)p).getMembers())collect(m.getMember(),needed);
         }
-        public Read read() { return readSnapshot(data,masks,explicit,overrides,mode); }
+        public Read read() { return readSnapshot(data,masks,explicit,overrides,mode,customCover,guides); }
     }
     public static final class Read {
         public final RuralInput input;
@@ -84,7 +102,16 @@ public final class RuralInputReader {
                 || Arrays.asList("apron","runway","taxiway","helipad").contains(p.get("aeroway"))) return Role.PROTECTED;
         return null;
     }
-    private static Read readSnapshot(DataSet ds,List<PrimitiveId> maskIds,Set<PrimitiveId> explicit,Set<PrimitiveId> overrides,Mode mode) {
+    private static Role role(OsmPrimitive primitive,Set<Map<String,String>> customCover) {
+        Role standard=role(primitive);
+        if(standard!=null || customCover.isEmpty())return standard;
+        if(!(primitive instanceof Way && ((Way)primitive).isClosed()
+                || primitive instanceof Relation && ((Relation)primitive).isMultipolygon()))return null;
+        return customCover.stream().anyMatch(tags->primitive.getKeys().entrySet().containsAll(tags.entrySet()))
+                ?Role.PROTECTED:null;
+    }
+    private static Read readSnapshot(DataSet ds,List<PrimitiveId> maskIds,Set<PrimitiveId> explicit,Set<PrimitiveId> overrides,
+                                    Mode mode,Set<Map<String,String>> customCover,Map<PrimitiveId,Role> guides) {
         List<OsmPrimitive> masks=new ArrayList<>();List<Node> nodes=new ArrayList<>();
         for(PrimitiveId id:maskIds) {
             OsmPrimitive p=ds.getPrimitiveById(id);
@@ -118,6 +145,15 @@ public final class RuralInputReader {
         Vec2 sw=new Vec2(env.getMinX()-180,env.getMinY()-180),ne=new Vec2(env.getMaxX()+180,env.getMaxY()+180);
         BBox bbox=new BBox(frame.lon(sw),frame.lat(sw),frame.lon(ne),frame.lat(ne));
         List<Feature> features=new ArrayList<>();List<String> warnings=new ArrayList<>(blocks.warnings);
+        for(Map.Entry<PrimitiveId,Role> guide:guides.entrySet()){
+            OsmPrimitive way=ds.getPrimitiveById(guide.getKey());
+            Geometry shape=area(way,frame,true);
+            if(!(shape instanceof Polygon) || !mask.covers(shape))
+                throw new IllegalArgumentException("Draw each guide as a single polygon inside the fill outline.");
+            for(Feature other:features)if(intersection(other.geometry,shape).getArea()>0)
+                throw new IllegalArgumentException("Guide polygons may touch but cannot overlap.");
+            features.add(new Feature(id(way),guide.getValue(),shape,Map.of(),true));
+        }
         Set<Way> relationWays=new HashSet<>();
         List<Relation> relations=new ArrayList<>(ds.searchRelations(bbox));
         for(PrimitiveId id:explicit) {OsmPrimitive p=ds.getPrimitiveById(id);if(p instanceof Relation && !relations.contains(p)) relations.add((Relation)p);}
@@ -125,23 +161,23 @@ public final class RuralInputReader {
         Geometry influence=GF.toGeometry(env).buffer(180);
         for(Relation r:relations) {
             if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
-            if(r.isDeleted() || !r.isMultipolygon() || role(r)==null && !overrides.contains(r.getPrimitiveId())) continue;
+            if(r.isDeleted() || !r.isMultipolygon() || role(r,customCover)==null && !overrides.contains(r.getPrimitiveId())) continue;
             for(RelationMember member:r.getMembers()) if(member.isWay()) relationWays.add(member.getWay());
-            addFeature(r,frame,explicit,influence,mask,features,warnings,overrides);
+            addFeature(r,frame,explicit,influence,mask,features,warnings,overrides,customCover);
         }
         List<Way> ways=new ArrayList<>(ds.searchWays(bbox));
         for(PrimitiveId id:explicit) {OsmPrimitive p=ds.getPrimitiveById(id);if(p instanceof Way && !ways.contains(p)) ways.add((Way)p);}
         ways.sort(Comparator.comparingLong(Way::getUniqueId));
         for(Way w:ways) {
             if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
-            if(w.isDeleted() || relationWays.contains(w) || role(w)==null && !overrides.contains(w.getPrimitiveId())) continue;
-            addFeature(w,frame,explicit,influence,mask,features,warnings,overrides);
+            if(w.isDeleted() || relationWays.contains(w) || role(w,customCover)==null && !overrides.contains(w.getPrimitiveId())) continue;
+            addFeature(w,frame,explicit,influence,mask,features,warnings,overrides,customCover);
         }
         return new Read(new RuralInput(mask,features,warnings,blocks.faces,blocks.diagnostics,mode),frame);
     }
     private static void addFeature(OsmPrimitive p,LocalFrame frame,Set<PrimitiveId> explicit,Geometry influence,
-            Geometry mask,List<Feature> features,List<String> warnings,Set<PrimitiveId> overrides) {
-        Role role=overrides.contains(p.getPrimitiveId())?Role.PROTECTED:role(p);
+            Geometry mask,List<Feature> features,List<String> warnings,Set<PrimitiveId> overrides,Set<Map<String,String>> customCover) {
+        Role role=overrides.contains(p.getPrimitiveId())?Role.PROTECTED:role(p,customCover);
         // Below-ground centerlines do not reserve a surface strip; mapped areas still do.
         if((role==Role.ROAD || role==Role.DRIVE || role==Role.WATERWAY)
                 && !RoadBlocks.surface(p.getKeys())) return;

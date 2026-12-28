@@ -94,17 +94,23 @@ public final class GenerationChecks {
         List<Inputs.Lot> areas = List.of(new Inputs.Lot(null, outline));
         Vec2 start = new Vec2(-60, -40);
         Vec2 end = new Vec2(260, 120);
-        List<Inputs.Road> streets = List.of(new Inputs.Road(null, List.of(start, end)));
+        Way track = new Way();
+        track.put("highway","track");
+        Obstacles.Kind kind = Obstacles.Kind.forHighway(track.get("highway"));
+        List<Inputs.Road> streets = kind==Obstacles.Kind.ROAD ? List.of(new Inputs.Road(track,List.of(start,end))) : List.of();
+        check(Obstacles.Kind.forHighway("footway")==Obstacles.Kind.PATH,"footways still do not provide automatic frontage");
         Vec2 streetDirection = end.sub(start).norm();
         HouseStyle style = StylePresets.compoundPresets().get(4).copy()
                 .set("fp.areaMin", "90").set("fp.areaMax", "90")
                 .set("body.families", "rectangle:100").set("add.counts", "0:100")
                 .set("detail.chance", "0").set("chamfer.chance", "0").set("rot.jitter", "0");
         for (int attachment : new int[]{1, 2}) {
+            Obstacles obstacles = new Obstacles();
+            obstacles.add(kind, List.of(start,end), false, 0);
             Generator.Options options = options(943);
             options.attach = attachment;
             options.fence = 2;
-            Plan plan = new Generator(style, options, new Obstacles(), streets, streets).runRoadsInAreas(streets, areas);
+            Plan plan = new Generator(style, options, obstacles, streets, streets).runRoadsInAreas(streets, areas);
             check(plan.buildings > 3, "multiple buildings fit alongside the mapped street: " + plan.report());
             for (BuildingPolygon building : buildings(plan)) {
                 check(boundary.covers(building.geometry()), "entire street building is inside the selected area");
@@ -273,14 +279,14 @@ public final class GenerationChecks {
         DataSet ds=new DataSet();Plan plan=new Plan();plan.building(donut,HouseStyle.parseTags("building=commercial;name=Test;type=overridden"));
         Plan.PlanWay drive=plan.add("driveway",Arrays.asList(new Vec2(15,-5),new Vec2(15,0)),false,HouseStyle.parseTags("highway=service"));
         LocalFrame fr=new LocalFrame(49.6,6.1);Node a=new Node(new org.openstreetmap.josm.data.coor.LatLon(fr.lat(new Vec2(0,-5)),fr.lon(new Vec2(0,-5))));Node b=new Node(new org.openstreetmap.josm.data.coor.LatLon(fr.lat(new Vec2(30,-5)),fr.lon(new Vec2(30,-5))));
-        ds.addPrimitive(a);ds.addPrimitive(b);Way road=new Way();road.setNodes(Arrays.asList(a,b));road.put("highway","residential");ds.addPrimitive(road);
+        ds.addPrimitive(a);ds.addPrimitive(b);Way road=new Way();road.setNodes(Arrays.asList(a,b));road.put("highway","track");ds.addPrimitive(road);
         drive.anchors.put(0,new Plan.RoadHit(road,0,0.5,new Vec2(15,-5)));
         List<Command> cmds=new OsmWriter(ds,fr).write(plan);check(ds.getRelations().isEmpty()&&road.getNodesCount()==2,"writer allocates commands without mutation");
         SequenceCommand seq=new SequenceCommand("Test courtyard",cmds);seq.executeCommand();
         check(ds.getRelations().size()==1,"relation emitted");Relation rel=ds.getRelations().iterator().next();check(rel.hasTag("type","multipolygon")&&rel.hasTag("building","commercial"),"relation tags");
         check(rel.getMembersCount()==2&&rel.getRole(0).equals("outer")&&rel.getRole(1).equals("inner"),"member roles");
         for(RelationMember member:rel.getMembers())check(!member.getWay().hasKey("building")&&member.getWay().isClosed(),"closed untagged member ways");
-        check(road.getNodesCount()==3,"road junction inserted");int count=ds.allPrimitives().size();seq.undoCommand();check(ds.allPrimitives().size()==3&&road.getNodesCount()==2,"atomic undo nodes ways relation road");seq.executeCommand();check(ds.allPrimitives().size()==count&&road.getNodesCount()==3,"atomic redo");
+        check(road.getNodesCount()==3 && road.hasTag("highway","track"),"driveway junction preserves the track tag");int count=ds.allPrimitives().size();seq.undoCommand();check(ds.allPrimitives().size()==3&&road.getNodesCount()==2,"atomic undo nodes ways relation road");seq.executeCommand();check(ds.allPrimitives().size()==count&&road.getNodesCount()==3,"atomic redo");
     }
     static void sharedWalls(Plan p) {
         DataSet ds=new DataSet();List<Command> cmds=new OsmWriter(ds,new LocalFrame(49.6,6.1)).write(p);new SequenceCommand("Rows",cmds).executeCommand();

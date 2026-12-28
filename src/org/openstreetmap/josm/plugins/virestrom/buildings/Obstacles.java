@@ -4,7 +4,14 @@ import java.util.*;
 
 /** Spatial index of things new buildings must keep away from. */
 public final class Obstacles {
-    public enum Kind { BUILDING, ROAD, PATH, WATER }
+    public enum Kind {
+        BUILDING, ROAD, PATH, WATER;
+
+        public static Kind forHighway(String highway) {
+            return Arrays.asList("footway", "path", "steps", "cycleway", "bridleway", "pedestrian", "corridor")
+                    .contains(highway) ? PATH : ROAD;
+        }
+    }
     static final class Item {
         org.locationtech.jts.geom.Geometry geometry;
         final Kind kind; final List<Vec2> pts; final boolean closed; final int group; final double minX, minY, maxX, maxY; int stamp;

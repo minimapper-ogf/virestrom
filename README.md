@@ -13,7 +13,7 @@ All tools can be accessed from JOSM's **Tools** menu or via their keyboard short
 
 Generate buildings along selected roads or inside selected lots. Select Residential, Commercial, or Industrial, then choose a saved style. The new Compound engine supports successive wings, broad section angles, independent local detail, preferred or strict finished-area ranges, and optional courtyard multipolygons. Original styles remain on the Legacy engine.
 
-Select streets to use **Along selected roads**. To limit street placement to a closed outline, select the outline and choose **Along streets within selected areas**. With only the outline selected, the tool uses nearby mapped streets. Choose **One building per lot** to place one building in each selected parcel.
+Select streets to use **Along selected roads**. To limit street placement to a closed outline, select the outline and choose **Along streets within selected areas**. With only the outline selected, the tool uses nearby mapped streets, including ways tagged `highway=track`. Choose **One building per lot** to place one building in each selected parcel.
 
 See [the style-building guide](STYLE_BUILDING_GUIDE.md) for the preset → size → wings → preview workflow.
 
@@ -60,6 +60,14 @@ See [the fill guide](RURAL_LANDSCAPE_GUIDE.md).
 Draw and select an **untagged closed outline**, then open **Tools → Fill Landuse Within Area**. This is useful along mountains, water, or other edges where roads do not form a closed block. Roads, drives, waterways, buildings and mapped surface uses in and around the outline are discovered automatically. You do not need to select the roads.
 
 The outline limits the fill. Discovered roads reserve space and can divide it into separate pieces. Road inset controls spacing along roads; it does not add a margin along your outline. Corner rounding can trim fill corners inside the outline and can be turned off to follow it exactly. Review and Apply work as in road mode, including holes, piece/area toggles, and one-step undo. Original outlines and mapped features are preserved. Overlapping selected outlines are combined, and multipolygon outlines can contain holes. If you select only tagged areas, choose their boundary role explicitly; existing mapped landuse remains protected even if selected as the boundary.
+
+Choose **Avone-premerge** under **Layout** to divide the usable land into groups of strips, stepped plots and larger fields. Set a typical plot size and choose Farmland, Meadow or Orchard. Adjacent fields share boundaries, and small usable pockets are included. Choose **Continuous Fill** for a single fill per connected piece.
+
+Choose **Avone** to assign your own tag groups to individual fields and merge those that share an edge and the same tags. Enter the tags for each group as `key=value; key=value` and use its slider to set the relative area weight. **Starting plot size** sets the scale of the cuts. **Typical group size** controls how far a tag tends to spread among neighboring fields. The preview reports the resulting percentages.
+
+Choose **[Passamaqueets](RURAL_LANDSCAPE_GUIDE.md#passamaqueets)** for New England–inspired farmland and woods. It groups more regular plots by your tag weights, merges neighbors with matching tags and curves their shared borders. Use **Fields & houses** to tune straightness, angle variation, tree rows and house clearings. It remembers its own plot size, group size and tag rows separately from Avone.
+
+Choose **Mishota** to generate road-front residential areas around mapped houses, varied wooded and grassy banks, scattered woodlots, and narrow field margins. Cropland fills the remaining connected ground. Use **Land cover** to tune farm and residential lot sizes, separate fields, adjust woodlot size and placement, or give rivers, streams and drains distinct wooded bank widths. [Sketch guides](RURAL_LANDSCAPE_GUIDE.md#guide-a-few-forests-or-fields) let you suggest where woods and fields should go while the generator shapes their boundaries. The map preview and **Reshuffle** are available for all four generated layouts.
 
 ---
 

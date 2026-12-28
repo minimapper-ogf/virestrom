@@ -260,9 +260,9 @@ public class GenerateBuildingsAction extends JosmAction {
             else if (w.hasKey("highway")) {
                 String h = w.get("highway");
                 if ("driveway".equals(w.get("service"))) continue;
-                boolean path = Arrays.asList("footway", "path", "steps", "cycleway", "bridleway", "pedestrian", "corridor", "track").contains(h);
-                obs.add(path ? Obstacles.Kind.PATH : Obstacles.Kind.ROAD, pts, false, 0);
-                if (!path) nearbyRoads.add(new Inputs.Road(w, pts));
+                Obstacles.Kind kind = Obstacles.Kind.forHighway(h);
+                obs.add(kind, pts, false, 0);
+                if (kind == Obstacles.Kind.ROAD) nearbyRoads.add(new Inputs.Road(w, pts));
             } else if ("water".equals(w.get("natural")) || w.hasKey("waterway") || "reservoir".equals(w.get("landuse")) || "basin".equals(w.get("landuse")))
                 obs.add(Obstacles.Kind.WATER, w.isClosed() ? closedRing(pts) : pts, w.isClosed(), 0);
         }

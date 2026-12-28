@@ -13,7 +13,7 @@ public final class RuralInput {
     }
     public final Mode mode;
     public double boundaryInset(RuralSettings settings){return mode==Mode.ROADS?settings.roadInset:0;}
-    public enum Role { ROAD, DRIVE, WATERWAY, WATER, BUILDING, FOREST, GRASS, FIELD, YARD, PROTECTED, BLOCKED }
+    public enum Role { ROAD, DRIVE, WATERWAY, WATER, BUILDING, FOREST, GRASS, FIELD, YARD, PROTECTED, BLOCKED, WOOD_GUIDE, LOT_GUIDE }
     public static final class Feature {
         public final String id;
         public final Role role;

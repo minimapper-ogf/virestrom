@@ -17,6 +17,11 @@ public final class RuralGeometry {
     }
     public static Geometry intersection(Geometry a,Geometry b) { return OverlayNGRobust.overlay(a,b,OverlayNG.INTERSECTION); }
     public static Geometry difference(Geometry a,Geometry b) { return OverlayNGRobust.overlay(a,b,OverlayNG.DIFFERENCE); }
+    static Geometry areal(Geometry geometry) {
+        if(geometry instanceof Polygonal)return geometry;
+        List<Polygon> areas=polygons(geometry);
+        return areas.isEmpty()?empty():GF.buildGeometry(areas);
+    }
     public static List<Polygon> polygons(Geometry geometry) {
         List<Polygon> result=new ArrayList<>(); collect(geometry,result);
         result.sort(Comparator.comparingDouble((Polygon p)->p.getEnvelopeInternal().getMinX())
